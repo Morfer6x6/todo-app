@@ -1,0 +1,143 @@
+const STORAGE_KEY = 'habits';
+
+// Reads the saved habits array from localStorage, or returns an empty array if none exists.
+function loadHabits() {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY);
+    return raw ? JSON.parse(raw) : [];
+  } catch (e) {
+    return [];
+  }
+}
+
+// Writes the current habits array to localStorage so it survives a browser restart.
+function saveHabits(habits) {
+  localStorage.setItem(STORAGE_KEY, JSON.stringify(habits));
+}
+
+let habits = loadHabits();
+
+// ID of the habit currently being edited, or null if none is being edited.
+let editingId = null;
+
+const listEl = document.getElementById('habit-list');
+const inputEl = document.getElementById('habit-input');
+const addBtn = document.getElementById('add-btn');
+
+// Saves the trimmed edit-input value as the habit's new name and exits edit mode.
+function saveEdit(habit, editInput) {
+  const newName = editInput.value.trim();
+  if (newName) {
+    habit.name = newName;
+    saveHabits(habits);
+  }
+  editingId = null;
+  render();
+}
+
+// Rebuilds the habit list in the DOM from the current in-memory habits array.
+function render() {
+  listEl.innerHTML = '';
+
+  if (habits.length === 0) {
+    const msg = document.createElement('p');
+    msg.className = 'empty-msg';
+    msg.textContent = 'No habits yet. Add one above.';
+    listEl.appendChild(msg);
+    return;
+  }
+
+  habits.forEach(habit => {
+    const li = document.createElement('li');
+    li.className = 'habit' + (habit.done ? ' done' : '');
+
+    const checkbox = document.createElement('input');
+    checkbox.type = 'checkbox';
+    checkbox.checked = habit.done;
+    checkbox.addEventListener('change', () => {
+      habit.done = checkbox.checked;
+      saveHabits(habits);
+      render();
+    });
+
+    li.appendChild(checkbox);
+
+    if (editingId === habit.id) {
+      const editInput = document.createElement('input');
+      editInput.type = 'text';
+      editInput.className = 'edit-input';
+      editInput.value = habit.name;
+      editInput.addEventListener('keydown', e => {
+        if (e.key === 'Enter') saveEdit(habit, editInput);
+        if (e.key === 'Escape') {
+          editingId = null;
+          render();
+        }
+      });
+
+      const saveBtn = document.createElement('button');
+      saveBtn.className = 'save-btn';
+      saveBtn.textContent = 'Save';
+      saveBtn.addEventListener('click', () => saveEdit(habit, editInput));
+
+      const cancelBtn = document.createElement('button');
+      cancelBtn.className = 'cancel-btn';
+      cancelBtn.textContent = 'Cancel';
+      cancelBtn.addEventListener('click', () => {
+        editingId = null;
+        render();
+      });
+
+      li.appendChild(editInput);
+      li.appendChild(saveBtn);
+      li.appendChild(cancelBtn);
+      listEl.appendChild(li);
+      editInput.focus();
+      return;
+    }
+
+    const name = document.createElement('span');
+    name.className = 'habit-name';
+    name.textContent = habit.name;
+
+    const editBtn = document.createElement('button');
+    editBtn.className = 'edit-btn';
+    editBtn.textContent = 'Edit';
+    editBtn.addEventListener('click', () => {
+      editingId = habit.id;
+      render();
+    });
+
+    const removeBtn = document.createElement('button');
+    removeBtn.className = 'remove-btn';
+    removeBtn.textContent = 'Remove';
+    removeBtn.addEventListener('click', () => {
+      habits = habits.filter(h => h.id !== habit.id);
+      saveHabits(habits);
+      render();
+    });
+
+    li.appendChild(name);
+    li.appendChild(editBtn);
+    li.appendChild(removeBtn);
+    listEl.appendChild(li);
+  });
+}
+
+// Reads the text field, adds a new habit if it's non-empty, and re-renders.
+function addHabit() {
+  const name = inputEl.value.trim();
+  if (!name) return;
+  habits.push({ id: Date.now() + '-' + Math.random().toString(36).slice(2), name, done: false });
+  saveHabits(habits);
+  inputEl.value = '';
+  inputEl.focus();
+  render();
+}
+
+addBtn.addEventListener('click', addHabit);
+inputEl.addEventListener('keydown', e => {
+  if (e.key === 'Enter') addHabit();
+});
+
+render();
