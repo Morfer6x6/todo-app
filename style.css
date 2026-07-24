@@ -7,9 +7,32 @@ body {
   color: #222;
 }
 
+.header-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 1rem;
+}
+
 h1 {
   font-size: 1.5rem;
-  margin-bottom: 1rem;
+  margin: 0;
+}
+
+#theme-toggle {
+  flex-shrink: 0;
+  padding: 6px 12px;
+  font-size: 0.9rem;
+  border: 1px solid #ccc;
+  border-radius: 6px;
+  background: #fff;
+  color: #222;
+  cursor: pointer;
+}
+
+#theme-toggle:hover {
+  background: #eee;
 }
 
 .add-row {
@@ -114,4 +137,45 @@ li.habit input.edit-input {
 p.empty-msg {
   color: #888;
   font-style: italic;
+}
+
+/* Dark theme — applied when the <body> has the "dark" class. */
+body.dark {
+  background: #1a1a1d;
+  color: #e6e6e6;
+}
+
+body.dark #theme-toggle {
+  background: #2a2a2e;
+  color: #e6e6e6;
+  border-color: #444;
+}
+
+body.dark #theme-toggle:hover {
+  background: #3a3a40;
+}
+
+body.dark .add-row input {
+  background: #2a2a2e;
+  color: #e6e6e6;
+  border-color: #444;
+}
+
+body.dark li.habit {
+  background: #2a2a2e;
+  box-shadow: 0 1px 2px rgba(0,0,0,0.4);
+}
+
+body.dark li.habit.done span.habit-name {
+  color: #777;
+}
+
+body.dark li.habit input.edit-input {
+  background: #1a1a1d;
+  color: #e6e6e6;
+  border-color: #444;
+}
+
+body.dark p.empty-msg {
+  color: #999;
 }

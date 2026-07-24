@@ -1,4 +1,5 @@
 const STORAGE_KEY = 'habits';
+const THEME_KEY = 'theme';
 
 // Reads the saved habits array from localStorage, or returns an empty array if none exists.
 function loadHabits() {
@@ -23,6 +24,28 @@ let editingId = null;
 const listEl = document.getElementById('habit-list');
 const inputEl = document.getElementById('habit-input');
 const addBtn = document.getElementById('add-btn');
+const themeToggleEl = document.getElementById('theme-toggle');
+
+// Applies the given theme ('dark' or 'light') to the page and updates the toggle button's label and state.
+function applyTheme(theme) {
+  const isDark = theme === 'dark';
+  document.body.classList.toggle('dark', isDark);
+  themeToggleEl.textContent = isDark ? '☀️ Light' : '🌙 Dark';
+  themeToggleEl.setAttribute('aria-pressed', String(isDark));
+}
+
+// Reads the saved theme from localStorage (defaulting to 'light') and applies it.
+function loadTheme() {
+  const saved = localStorage.getItem(THEME_KEY);
+  applyTheme(saved === 'dark' ? 'dark' : 'light');
+}
+
+// Switches between dark and light themes, persists the choice, and applies it.
+function toggleTheme() {
+  const next = document.body.classList.contains('dark') ? 'light' : 'dark';
+  localStorage.setItem(THEME_KEY, next);
+  applyTheme(next);
+}
 
 // Saves the trimmed edit-input value as the habit's new name and exits edit mode.
 function saveEdit(habit, editInput) {
@@ -139,5 +162,7 @@ addBtn.addEventListener('click', addHabit);
 inputEl.addEventListener('keydown', e => {
   if (e.key === 'Enter') addHabit();
 });
+themeToggleEl.addEventListener('click', toggleTheme);
 
+loadTheme();
 render();
