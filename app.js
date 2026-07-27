@@ -24,11 +24,15 @@ let editingId = null;
 // The active list filter: 'all', 'active' (not done), or 'completed' (done).
 let currentFilter = 'all';
 
+// Whether the "All" view groups habits by status (active first, completed last).
+let sortByStatus = false;
+
 const listEl = document.getElementById('habit-list');
 const inputEl = document.getElementById('habit-input');
 const addBtn = document.getElementById('add-btn');
 const themeToggleEl = document.getElementById('theme-toggle');
 const filterBtns = document.querySelectorAll('.filter-btn');
+const sortToggleEl = document.getElementById('sort-toggle');
 
 // Applies the given theme ('dark' or 'light') to the page and updates the toggle button's label and state.
 function applyTheme(theme) {
@@ -58,6 +62,11 @@ function matchesFilter(habit) {
   return true;
 }
 
+// Shows the sort toggle only in the "All" view, where grouping has a visible effect.
+function updateSortToggleVisibility() {
+  sortToggleEl.classList.toggle('hidden', currentFilter !== 'all');
+}
+
 // Sets the active filter, updates the filter buttons' pressed state, and re-renders the list.
 function setFilter(filter) {
   currentFilter = filter;
@@ -66,6 +75,16 @@ function setFilter(filter) {
     btn.classList.toggle('active', isActive);
     btn.setAttribute('aria-pressed', String(isActive));
   });
+  updateSortToggleVisibility();
+  render();
+}
+
+// Toggles status grouping on/off, updates the sort button's label and state, and re-renders.
+function toggleSort() {
+  sortByStatus = !sortByStatus;
+  sortToggleEl.textContent = sortByStatus ? '⇅ Grouped' : '⇅ Group';
+  sortToggleEl.classList.toggle('active', sortByStatus);
+  sortToggleEl.setAttribute('aria-pressed', String(sortByStatus));
   render();
 }
 
@@ -93,6 +112,12 @@ function render() {
   }
 
   const visible = habits.filter(matchesFilter);
+
+  // Group by status in the "All" view when enabled: active first, completed last.
+  // Sort is stable and runs on the filtered copy, so stored order is untouched.
+  if (sortByStatus && currentFilter === 'all') {
+    visible.sort((a, b) => Number(a.done) - Number(b.done));
+  }
 
   if (visible.length === 0) {
     const msg = document.createElement('p');
@@ -200,6 +225,8 @@ themeToggleEl.addEventListener('click', toggleTheme);
 filterBtns.forEach(btn => {
   btn.addEventListener('click', () => setFilter(btn.dataset.filter));
 });
+sortToggleEl.addEventListener('click', toggleSort);
 
 loadTheme();
+updateSortToggleVisibility();
 render();

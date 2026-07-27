@@ -65,8 +65,15 @@ h1 {
 
 .filter-row {
   display: flex;
+  align-items: center;
+  justify-content: space-between;
   gap: 8px;
   margin-bottom: 1rem;
+}
+
+.filter-group {
+  display: flex;
+  gap: 8px;
 }
 
 .filter-btn {
@@ -87,6 +94,31 @@ h1 {
   background: #3a7bfd;
   border-color: #3a7bfd;
   color: #fff;
+}
+
+.sort-btn {
+  flex-shrink: 0;
+  padding: 5px 12px;
+  font-size: 0.9rem;
+  border: 1px solid #ccc;
+  border-radius: 6px;
+  background: #fff;
+  color: #222;
+  cursor: pointer;
+}
+
+.sort-btn:hover {
+  background: #eee;
+}
+
+.sort-btn.active {
+  background: #3a7bfd;
+  border-color: #3a7bfd;
+  color: #fff;
+}
+
+.sort-btn.hidden {
+  display: none;
 }
 
 ul#habit-list {
@@ -217,6 +249,22 @@ body.dark .filter-btn:hover {
 }
 
 body.dark .filter-btn.active {
+  background: #3a7bfd;
+  border-color: #3a7bfd;
+  color: #fff;
+}
+
+body.dark .sort-btn {
+  background: #2a2a2e;
+  color: #e6e6e6;
+  border-color: #444;
+}
+
+body.dark .sort-btn:hover {
+  background: #3a3a40;
+}
+
+body.dark .sort-btn.active {
   background: #3a7bfd;
   border-color: #3a7bfd;
   color: #fff;

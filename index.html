@@ -17,10 +17,13 @@
   <button id="add-btn">Add</button>
 </div>
 
-<div class="filter-row" role="group" aria-label="Filter habits">
-  <button class="filter-btn active" data-filter="all" type="button" aria-pressed="true">All</button>
-  <button class="filter-btn" data-filter="active" type="button" aria-pressed="false">Active</button>
-  <button class="filter-btn" data-filter="completed" type="button" aria-pressed="false">Completed</button>
+<div class="filter-row">
+  <div class="filter-group" role="group" aria-label="Filter habits">
+    <button class="filter-btn active" data-filter="all" type="button" aria-pressed="true">All</button>
+    <button class="filter-btn" data-filter="active" type="button" aria-pressed="false">Active</button>
+    <button class="filter-btn" data-filter="completed" type="button" aria-pressed="false">Completed</button>
+  </div>
+  <button id="sort-toggle" class="sort-btn" type="button" aria-pressed="false" title="Group by status">⇅ Group</button>
 </div>
 
 <ul id="habit-list"></ul>
