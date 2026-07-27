@@ -21,10 +21,14 @@ let habits = loadHabits();
 // ID of the habit currently being edited, or null if none is being edited.
 let editingId = null;
 
+// The active list filter: 'all', 'active' (not done), or 'completed' (done).
+let currentFilter = 'all';
+
 const listEl = document.getElementById('habit-list');
 const inputEl = document.getElementById('habit-input');
 const addBtn = document.getElementById('add-btn');
 const themeToggleEl = document.getElementById('theme-toggle');
+const filterBtns = document.querySelectorAll('.filter-btn');
 
 // Applies the given theme ('dark' or 'light') to the page and updates the toggle button's label and state.
 function applyTheme(theme) {
@@ -45,6 +49,24 @@ function toggleTheme() {
   const next = document.body.classList.contains('dark') ? 'light' : 'dark';
   localStorage.setItem(THEME_KEY, next);
   applyTheme(next);
+}
+
+// Returns true if the given habit should be shown under the current filter.
+function matchesFilter(habit) {
+  if (currentFilter === 'active') return !habit.done;
+  if (currentFilter === 'completed') return habit.done;
+  return true;
+}
+
+// Sets the active filter, updates the filter buttons' pressed state, and re-renders the list.
+function setFilter(filter) {
+  currentFilter = filter;
+  filterBtns.forEach(btn => {
+    const isActive = btn.dataset.filter === filter;
+    btn.classList.toggle('active', isActive);
+    btn.setAttribute('aria-pressed', String(isActive));
+  });
+  render();
 }
 
 // Saves the trimmed edit-input value as the habit's new name and exits edit mode.
@@ -70,7 +92,19 @@ function render() {
     return;
   }
 
-  habits.forEach(habit => {
+  const visible = habits.filter(matchesFilter);
+
+  if (visible.length === 0) {
+    const msg = document.createElement('p');
+    msg.className = 'empty-msg';
+    msg.textContent = currentFilter === 'active'
+      ? 'No active habits.'
+      : 'No completed habits.';
+    listEl.appendChild(msg);
+    return;
+  }
+
+  visible.forEach(habit => {
     const li = document.createElement('li');
     li.className = 'habit' + (habit.done ? ' done' : '');
 
@@ -163,6 +197,9 @@ inputEl.addEventListener('keydown', e => {
   if (e.key === 'Enter') addHabit();
 });
 themeToggleEl.addEventListener('click', toggleTheme);
+filterBtns.forEach(btn => {
+  btn.addEventListener('click', () => setFilter(btn.dataset.filter));
+});
 
 loadTheme();
 render();
