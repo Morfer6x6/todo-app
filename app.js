@@ -31,7 +31,7 @@ const listEl = document.getElementById('habit-list');
 const inputEl = document.getElementById('habit-input');
 const addBtn = document.getElementById('add-btn');
 const themeToggleEl = document.getElementById('theme-toggle');
-const filterBtns = document.querySelectorAll('.filter-btn');
+const filterBtns = document.querySelectorAll('[data-filter]');
 const sortToggleEl = document.getElementById('sort-toggle');
 
 // Applies the given theme ('dark' or 'light') to the page and updates the toggle button's label and state.
@@ -62,12 +62,14 @@ function matchesFilter(habit) {
   return true;
 }
 
-// Shows the sort toggle only in the "All" view, where grouping has a visible effect.
-function updateSortToggleVisibility() {
-  sortToggleEl.classList.toggle('hidden', currentFilter !== 'all');
+// Reflects the current grouping state on the Group button (label, active style, aria).
+function updateSortButton() {
+  sortToggleEl.textContent = sortByStatus ? '⇅ Grouped' : '⇅ Group';
+  sortToggleEl.classList.toggle('active', sortByStatus);
+  sortToggleEl.setAttribute('aria-pressed', String(sortByStatus));
 }
 
-// Sets the active filter, updates the filter buttons' pressed state, and re-renders the list.
+// Sets the active filter, gates grouping to the All view, and re-renders the list.
 function setFilter(filter) {
   currentFilter = filter;
   filterBtns.forEach(btn => {
@@ -75,16 +77,20 @@ function setFilter(filter) {
     btn.classList.toggle('active', isActive);
     btn.setAttribute('aria-pressed', String(isActive));
   });
-  updateSortToggleVisibility();
+  // Grouping only works in the All view: disable the Group button elsewhere and
+  // turn grouping off when leaving All.
+  sortToggleEl.disabled = filter !== 'all';
+  if (filter !== 'all' && sortByStatus) {
+    sortByStatus = false;
+    updateSortButton();
+  }
   render();
 }
 
-// Toggles status grouping on/off, updates the sort button's label and state, and re-renders.
+// Toggles status grouping on/off and re-renders.
 function toggleSort() {
   sortByStatus = !sortByStatus;
-  sortToggleEl.textContent = sortByStatus ? '⇅ Grouped' : '⇅ Group';
-  sortToggleEl.classList.toggle('active', sortByStatus);
-  sortToggleEl.setAttribute('aria-pressed', String(sortByStatus));
+  updateSortButton();
   render();
 }
 
@@ -228,5 +234,4 @@ filterBtns.forEach(btn => {
 sortToggleEl.addEventListener('click', toggleSort);
 
 loadTheme();
-updateSortToggleVisibility();
 render();
