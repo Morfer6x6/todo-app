@@ -17,6 +17,15 @@
   <button id="add-btn">Add</button>
 </div>
 
+<div class="filter-row" role="group" aria-label="Filter and group habits">
+  <div class="segmented" role="group" aria-label="All view and grouping">
+    <button class="seg-btn active" data-filter="all" type="button" aria-pressed="true">All</button>
+    <button id="sort-toggle" class="seg-btn" type="button" aria-pressed="false" title="Group by status">⇅ Group</button>
+  </div>
+  <button class="filter-btn" data-filter="active" type="button" aria-pressed="false">Active</button>
+  <button class="filter-btn" data-filter="completed" type="button" aria-pressed="false">Completed</button>
+</div>
+
 <ul id="habit-list"></ul>
 
 <script src="app.js"></script>

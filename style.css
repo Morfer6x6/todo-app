@@ -63,6 +63,76 @@ h1 {
   background: #2f66d6;
 }
 
+.filter-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 1rem;
+}
+
+.filter-btn {
+  padding: 5px 12px;
+  font-size: 0.9rem;
+  border: 1px solid #ccc;
+  border-radius: 6px;
+  background: #fff;
+  color: #222;
+  cursor: pointer;
+}
+
+.filter-btn:not(.active):hover {
+  background: #eee;
+}
+
+.filter-btn.active {
+  background: #3a7bfd;
+  border-color: #3a7bfd;
+  color: #fff;
+}
+
+/* Combined All + Group control: one pill split into two equal halves. */
+.segmented {
+  display: inline-grid;
+  grid-template-columns: 1fr 1fr;
+  border: 1px solid #ccc;
+  border-radius: 6px;
+  overflow: hidden;
+}
+
+.seg-btn {
+  padding: 5px 12px;
+  font-size: 0.9rem;
+  border: none;
+  background: #fff;
+  color: #222;
+  cursor: pointer;
+  text-align: center;
+  white-space: nowrap;
+  /* Fixed width (fits the longer "Grouped" label) so toggling never resizes it. */
+  min-width: 6rem;
+}
+
+.seg-btn + .seg-btn {
+  border-left: 1px solid #ccc;
+}
+
+/* Subtle hover shade (skipped while disabled or active); full color only when active. */
+.seg-btn:not(:disabled):not(.active):hover {
+  background: #eee;
+}
+
+.seg-btn.active {
+  background: #3a7bfd;
+  color: #fff;
+}
+
+/* Disabled Group half: dimmed, no hover/press feedback. */
+.seg-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
 ul#habit-list {
   list-style: none;
   padding: 0;
@@ -178,4 +248,42 @@ body.dark li.habit input.edit-input {
 
 body.dark p.empty-msg {
   color: #999;
+}
+
+body.dark .filter-btn {
+  background: #2a2a2e;
+  color: #e6e6e6;
+  border-color: #444;
+}
+
+body.dark .filter-btn:not(.active):hover {
+  background: #3a3a40;
+}
+
+body.dark .filter-btn.active {
+  background: #3a7bfd;
+  border-color: #3a7bfd;
+  color: #fff;
+}
+
+body.dark .segmented {
+  border-color: #444;
+}
+
+body.dark .seg-btn {
+  background: #2a2a2e;
+  color: #e6e6e6;
+}
+
+body.dark .seg-btn + .seg-btn {
+  border-left-color: #444;
+}
+
+body.dark .seg-btn:not(:disabled):not(.active):hover {
+  background: #3a3a40;
+}
+
+body.dark .seg-btn.active {
+  background: #3a7bfd;
+  color: #fff;
 }

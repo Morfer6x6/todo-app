@@ -21,10 +21,18 @@ let habits = loadHabits();
 // ID of the habit currently being edited, or null if none is being edited.
 let editingId = null;
 
+// The active list filter: 'all', 'active' (not done), or 'completed' (done).
+let currentFilter = 'all';
+
+// Whether the "All" view groups habits by status (active first, completed last).
+let sortByStatus = false;
+
 const listEl = document.getElementById('habit-list');
 const inputEl = document.getElementById('habit-input');
 const addBtn = document.getElementById('add-btn');
 const themeToggleEl = document.getElementById('theme-toggle');
+const filterBtns = document.querySelectorAll('[data-filter]');
+const sortToggleEl = document.getElementById('sort-toggle');
 
 // Applies the given theme ('dark' or 'light') to the page and updates the toggle button's label and state.
 function applyTheme(theme) {
@@ -45,6 +53,45 @@ function toggleTheme() {
   const next = document.body.classList.contains('dark') ? 'light' : 'dark';
   localStorage.setItem(THEME_KEY, next);
   applyTheme(next);
+}
+
+// Returns true if the given habit should be shown under the current filter.
+function matchesFilter(habit) {
+  if (currentFilter === 'active') return !habit.done;
+  if (currentFilter === 'completed') return habit.done;
+  return true;
+}
+
+// Reflects the current grouping state on the Group button (label, active style, aria).
+function updateSortButton() {
+  sortToggleEl.textContent = sortByStatus ? '⇅ Grouped' : '⇅ Group';
+  sortToggleEl.classList.toggle('active', sortByStatus);
+  sortToggleEl.setAttribute('aria-pressed', String(sortByStatus));
+}
+
+// Sets the active filter, gates grouping to the All view, and re-renders the list.
+function setFilter(filter) {
+  currentFilter = filter;
+  filterBtns.forEach(btn => {
+    const isActive = btn.dataset.filter === filter;
+    btn.classList.toggle('active', isActive);
+    btn.setAttribute('aria-pressed', String(isActive));
+  });
+  // Grouping only works in the All view: disable the Group button elsewhere and
+  // turn grouping off when leaving All.
+  sortToggleEl.disabled = filter !== 'all';
+  if (filter !== 'all' && sortByStatus) {
+    sortByStatus = false;
+    updateSortButton();
+  }
+  render();
+}
+
+// Toggles status grouping on/off and re-renders.
+function toggleSort() {
+  sortByStatus = !sortByStatus;
+  updateSortButton();
+  render();
 }
 
 // Saves the trimmed edit-input value as the habit's new name and exits edit mode.
@@ -70,7 +117,25 @@ function render() {
     return;
   }
 
-  habits.forEach(habit => {
+  const visible = habits.filter(matchesFilter);
+
+  // Group by status in the "All" view when enabled: active first, completed last.
+  // Sort is stable and runs on the filtered copy, so stored order is untouched.
+  if (sortByStatus && currentFilter === 'all') {
+    visible.sort((a, b) => Number(a.done) - Number(b.done));
+  }
+
+  if (visible.length === 0) {
+    const msg = document.createElement('p');
+    msg.className = 'empty-msg';
+    msg.textContent = currentFilter === 'active'
+      ? 'No active habits.'
+      : 'No completed habits.';
+    listEl.appendChild(msg);
+    return;
+  }
+
+  visible.forEach(habit => {
     const li = document.createElement('li');
     li.className = 'habit' + (habit.done ? ' done' : '');
 
@@ -163,6 +228,10 @@ inputEl.addEventListener('keydown', e => {
   if (e.key === 'Enter') addHabit();
 });
 themeToggleEl.addEventListener('click', toggleTheme);
+filterBtns.forEach(btn => {
+  btn.addEventListener('click', () => setFilter(btn.dataset.filter));
+});
+sortToggleEl.addEventListener('click', toggleSort);
 
 loadTheme();
 render();
