@@ -1,6 +1,14 @@
 const STORAGE_KEY = 'habits';
 const THEME_KEY = 'theme';
 
+// Confetti tuning. CONFETTI_MS matches the animation duration in style.css and
+// sets how long a completed row is held on screen; the burst nodes live slightly
+// longer so the last (delayed) pieces finish before cleanup.
+const CONFETTI_COUNT = 24;
+const CONFETTI_MS = 700;
+const CONFETTI_CLEANUP_MS = 900;
+const ROW_FADE_MS = 250;
+
 // Reads the saved habits array from localStorage, or returns an empty array if none exists.
 function loadHabits() {
   try {
@@ -27,12 +35,27 @@ let currentFilter = 'all';
 // Whether the "All" view groups habits by status (active first, completed last).
 let sortByStatus = false;
 
+// Habit IDs kept visible past the current filter while their confetti plays.
+// Value is the phase: 'celebrating' (solid) or 'leaving' (fading out).
+const gracedHabits = new Map();
+
+// Pending exit timers per habit ID, so unchecking or removing a habit
+// mid-celebration can cancel them instead of leaving the row stranded.
+const graceTimers = new Map();
+
+// When each fading row began its exit. render() rebuilds every row, which would
+// restart the fade from full opacity — checking another habit mid-fade would
+// make the departing row flash back into view. Storing the start lets the
+// rebuilt row resume via a negative animation-delay.
+const leaveStartedAt = new Map();
+
 const listEl = document.getElementById('habit-list');
 const inputEl = document.getElementById('habit-input');
 const addBtn = document.getElementById('add-btn');
 const themeToggleEl = document.getElementById('theme-toggle');
 const filterBtns = document.querySelectorAll('[data-filter]');
 const sortToggleEl = document.getElementById('sort-toggle');
+const fxLayerEl = document.getElementById('fx-layer');
 
 // Applies the given theme ('dark' or 'light') to the page and updates the toggle button's label and state.
 function applyTheme(theme) {
@@ -105,6 +128,75 @@ function saveEdit(habit, editInput) {
   render();
 }
 
+// Returns true if the visitor has asked the OS to minimise animation.
+function prefersReducedMotion() {
+  return window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+}
+
+// Cancels any pending exit timers for a habit and drops its grace entry, so the
+// row goes back to obeying the current filter immediately.
+function clearGrace(id) {
+  const timers = graceTimers.get(id);
+  if (timers) timers.forEach(clearTimeout);
+  graceTimers.delete(id);
+  gracedHabits.delete(id);
+  leaveStartedAt.delete(id);
+}
+
+// Fires a confetti burst centred on the given viewport coordinates. The pieces
+// live in #fx-layer rather than in the list, so they survive the re-render that
+// follows a habit being checked — and play even if its row is filtered away.
+function spawnConfetti(x, y) {
+  const burst = document.createElement('div');
+  burst.className = 'confetti-burst';
+  burst.style.setProperty('--x', x + 'px');
+  burst.style.setProperty('--y', y + 'px');
+
+  for (let i = 0; i < CONFETTI_COUNT; i++) {
+    const piece = document.createElement('span');
+    piece.className = 'confetti-piece';
+    // Only the fan index is set here; style.css derives angle, colour and spin.
+    piece.style.setProperty('--i', i);
+    burst.appendChild(piece);
+  }
+
+  fxLayerEl.appendChild(burst);
+  setTimeout(() => burst.remove(), CONFETTI_CLEANUP_MS);
+}
+
+// Celebrates a habit just marked done: holds its row on screen past the current
+// filter, bursts confetti from the checkbox, then fades the row out if the
+// filter no longer wants it. Reads the checkbox position before re-rendering,
+// since render() replaces every row and would invalidate the element.
+function celebrate(habit, checkboxEl) {
+  const rect = checkboxEl.getBoundingClientRect();
+  const x = rect.left + rect.width / 2;
+  const y = rect.top + rect.height / 2;
+
+  clearGrace(habit.id);
+  gracedHabits.set(habit.id, 'celebrating');
+  render();
+  spawnConfetti(x, y);
+
+  const exitTimer = setTimeout(() => {
+    // Belongs in this view anyway (e.g. the All list): just release the hold.
+    if (matchesFilter(habit)) {
+      clearGrace(habit.id);
+      return;
+    }
+    gracedHabits.set(habit.id, 'leaving');
+    leaveStartedAt.set(habit.id, performance.now());
+    render();
+    const removeTimer = setTimeout(() => {
+      clearGrace(habit.id);
+      render();
+    }, ROW_FADE_MS);
+    graceTimers.set(habit.id, [removeTimer]);
+  }, CONFETTI_MS);
+
+  graceTimers.set(habit.id, [exitTimer]);
+}
+
 // Rebuilds the habit list in the DOM from the current in-memory habits array.
 function render() {
   listEl.innerHTML = '';
@@ -117,7 +209,9 @@ function render() {
     return;
   }
 
-  const visible = habits.filter(matchesFilter);
+  // Habits mid-celebration are exempt from the filter so their row stays put
+  // while the confetti plays. matchesFilter itself is left pure.
+  const visible = habits.filter(h => matchesFilter(h) || gracedHabits.has(h.id));
 
   // Group by status in the "All" view when enabled: active first, completed last.
   // Sort is stable and runs on the filtered copy, so stored order is untouched.
@@ -138,6 +232,12 @@ function render() {
   visible.forEach(habit => {
     const li = document.createElement('li');
     li.className = 'habit' + (habit.done ? ' done' : '');
+    if (gracedHabits.get(habit.id) === 'leaving') {
+      li.classList.add('leaving');
+      // Resume the fade where it left off rather than restarting it.
+      const elapsed = performance.now() - (leaveStartedAt.get(habit.id) || 0);
+      li.style.setProperty('--leave-offset', -Math.min(elapsed, ROW_FADE_MS) + 'ms');
+    }
 
     const checkbox = document.createElement('input');
     checkbox.type = 'checkbox';
@@ -145,7 +245,12 @@ function render() {
     checkbox.addEventListener('change', () => {
       habit.done = checkbox.checked;
       saveHabits(habits);
-      render();
+      if (habit.done && !prefersReducedMotion()) {
+        celebrate(habit, checkbox);
+      } else {
+        clearGrace(habit.id);
+        render();
+      }
     });
 
     li.appendChild(checkbox);
@@ -200,6 +305,7 @@ function render() {
     removeBtn.className = 'remove-btn';
     removeBtn.textContent = 'Remove';
     removeBtn.addEventListener('click', () => {
+      clearGrace(habit.id);
       habits = habits.filter(h => h.id !== habit.id);
       saveHabits(habits);
       render();
