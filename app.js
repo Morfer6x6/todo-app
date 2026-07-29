@@ -23,6 +23,28 @@ const ROW_FADE_MS = 250;
 // be changed together.
 const MAX_PIECE_DELAY_RATIO = 0.12;
 
+// Applause tuning. The crowd is sized by rate rather than a fixed count, so the
+// density stays the same whatever length you pick — a longer celebration means
+// more claps, not slower ones. CLAP_MAX bounds the node count on long bursts.
+const CLAPS_PER_SECOND = 30;
+const CLAP_MIN = 2;
+const CLAP_MAX = 96;
+
+// Per-clap variation. Identical claps read as one person repeating themselves,
+// so each gets its own filter centre, decay and level.
+const CLAP_FREQ_MIN = 900;
+const CLAP_FREQ_MAX = 2000;
+const CLAP_DECAY_MIN = 0.12;
+const CLAP_DECAY_MAX = 0.20;
+
+// Fractions of the applause at which the crowd reaches full volume and starts
+// dying down. A real room swells and tapers; it does not start and stop flat.
+const CLAP_SWELL_END = 0.15;
+const CLAP_TAPER_START = 0.65;
+
+// Seconds of white noise generated once and shared by every clap.
+const NOISE_BUFFER_SECONDS = 1;
+
 // Reads the saved habits array from localStorage, or returns an empty array if none exists.
 function loadHabits() {
   try {
@@ -161,6 +183,32 @@ function updateFxSettings() {
   applyFxSettings();
 }
 
+// The burst from the most recent slider preview, so the next one can replace it
+// instead of stacking. Null once it has been cleaned up.
+let previewBurst = null;
+
+// Fires a sample celebration from a slider, so the settings can be tuned
+// without marking a real habit done. Mirrors the real gating exactly: visual
+// only if confetti would show, applause only if sound is on. Bound to 'change'
+// rather than 'input', which fires on release and so debounces a drag for free.
+function previewCelebration(sliderEl) {
+  if (fxSettings.sound) playApplause();
+  if (!fxSettings.enabled || prefersReducedMotion()) return;
+
+  // Drop a preview still in flight, so tweaking repeatedly shows the latest
+  // settings rather than piling bursts on top of each other. Only previews are
+  // tracked this way; bursts from real habits are left alone.
+  if (previewBurst) previewBurst.remove();
+
+  // Anchor the burst on the slider thumb, so the preview comes from the control
+  // being adjusted rather than from nowhere in particular.
+  const rect = sliderEl.getBoundingClientRect();
+  const min = Number(sliderEl.min);
+  const fraction = (Number(sliderEl.value) - min) / (Number(sliderEl.max) - min);
+  spawnConfetti(rect.left + fraction * rect.width, rect.top + rect.height / 2);
+  previewBurst = fxLayerEl.lastElementChild;
+}
+
 // Shows or hides the settings panel, keeping aria-expanded in step for
 // screen readers.
 function toggleFxPanel() {
@@ -240,47 +288,104 @@ function getAudioContext() {
   return audioCtx;
 }
 
-// Plays one short noise burst: the building block of the clap. Band-passed
-// white noise with a sharp exponential decay reads as a hand smack rather than
-// a hiss. `at` is an offset in seconds from now.
-function playClapBurst(ctx, at, gainPeak) {
-  const length = Math.floor(ctx.sampleRate * 0.2);
+// The shared noise buffer, cached per context. Filling one buffer per clap
+// would mean hundreds of thousands of Math.random() calls on the main thread
+// for a single applause; instead every clap reads the same noise from a
+// different random offset, which is just as varied and costs nothing.
+let noiseBuffer = null;
+let noiseBufferCtx = null;
+
+// Returns the shared white-noise buffer, generating it on first use. Keyed on
+// the context so an OfflineAudioContext (used by the tests) gets its own.
+function getNoiseBuffer(ctx) {
+  if (noiseBuffer && noiseBufferCtx === ctx) return noiseBuffer;
+  const length = Math.floor(ctx.sampleRate * NOISE_BUFFER_SECONDS);
   const buffer = ctx.createBuffer(1, length, ctx.sampleRate);
   const data = buffer.getChannelData(0);
   for (let i = 0; i < length; i++) {
     data[i] = Math.random() * 2 - 1;
   }
+  noiseBuffer = buffer;
+  noiseBufferCtx = ctx;
+  return buffer;
+}
+
+// Returns a random number in [min, max).
+function randBetween(min, max) {
+  return min + Math.random() * (max - min);
+}
+
+// Schedules one clap at absolute time `at` on the context clock. Band-passed
+// noise with a sharp exponential decay reads as a hand smack rather than a
+// hiss, and the panner places this clapper somewhere in the stereo field —
+// which is what makes a crowd sound like a crowd instead of one fast clapper.
+function scheduleClap(ctx, dest, at) {
+  const decay = randBetween(CLAP_DECAY_MIN, CLAP_DECAY_MAX);
+  const buffer = getNoiseBuffer(ctx);
+  // Start somewhere random in the shared noise so no two claps are identical.
+  const offset = Math.random() * (NOISE_BUFFER_SECONDS - decay);
 
   const source = ctx.createBufferSource();
   source.buffer = buffer;
 
   const filter = ctx.createBiquadFilter();
   filter.type = 'bandpass';
-  filter.frequency.value = 1200;
+  filter.frequency.value = randBetween(CLAP_FREQ_MIN, CLAP_FREQ_MAX);
   filter.Q.value = 1.2;
 
   const gain = ctx.createGain();
-  const start = ctx.currentTime + at;
-  gain.gain.setValueAtTime(gainPeak, start);
-  gain.gain.exponentialRampToValueAtTime(0.0001, start + 0.15);
+  gain.gain.setValueAtTime(randBetween(0.5, 1), at);
+  gain.gain.exponentialRampToValueAtTime(0.0001, at + decay);
 
-  source.connect(filter).connect(gain).connect(ctx.destination);
-  source.start(start);
-  source.stop(start + 0.2);
+  const panner = ctx.createStereoPanner();
+  panner.pan.value = randBetween(-0.8, 0.8);
+
+  source.connect(filter).connect(gain).connect(panner).connect(dest);
+  source.start(at, offset, decay);
 }
 
-// Fires a two-hit clap. Audio is decorative, so any failure is swallowed rather
-// than allowed to interrupt marking a habit done.
-function playClap() {
+// Applauds for exactly as long as the celebration lasts, with a crowd sized by
+// that length. Everything is scheduled up front on the audio clock, so it needs
+// no timers and cannot drift. Audio is decorative, so any failure is swallowed
+// rather than allowed to interrupt marking a habit done.
+function playApplause(ctx = getAudioContext(), seconds = fxSettings.burstMs / 1000) {
   try {
-    const ctx = getAudioContext();
-    if (!ctx) return;
+    if (!ctx) return null;
     // A tab restored from the background can come back suspended.
     if (ctx.state === 'suspended') ctx.resume();
-    playClapBurst(ctx, 0, 0.5);
-    playClapBurst(ctx, 0.03, 0.35);
+
+    const count = Math.min(CLAP_MAX, Math.max(CLAP_MIN, Math.round(seconds * CLAPS_PER_SECOND)));
+    const start = ctx.currentTime;
+
+    // Overlapping claps sum, so the master pulls back to stop them clipping.
+    // The attenuation depends on how many claps sound *at once*, which is
+    // CLAPS_PER_SECOND x the average decay — a constant. Scaling by the total
+    // count instead would make a long applause quieter than a short one, when
+    // the two should differ in length only. Noise sums as sqrt, hence sqrt.
+    const compressor = ctx.createDynamicsCompressor();
+    compressor.threshold.value = -6;
+    compressor.ratio.value = 4;
+    const master = ctx.createGain();
+    master.connect(compressor).connect(ctx.destination);
+
+    const overlap = CLAPS_PER_SECOND * (CLAP_DECAY_MIN + CLAP_DECAY_MAX) / 2;
+    const peak = 1.6 / Math.sqrt(overlap);
+    master.gain.setValueAtTime(0.0001, start);
+    master.gain.linearRampToValueAtTime(peak, start + seconds * CLAP_SWELL_END);
+    master.gain.setValueAtTime(peak, start + seconds * CLAP_TAPER_START);
+    master.gain.linearRampToValueAtTime(0.0001, start + seconds);
+
+    // One clap per slot, placed randomly inside it. Evenly spacing them would
+    // sound mechanical; placing them uniformly at random would clump and leave
+    // audible holes. Per-slot jitter gives an irregular but gapless crowd.
+    const slot = seconds / count;
+    for (let i = 0; i < count; i++) {
+      scheduleClap(ctx, master, start + (i + Math.random()) * slot);
+    }
+    return count;
   } catch (e) {
     /* no sound is fine; never break the habit list over it */
+    return null;
   }
 }
 
@@ -406,13 +511,13 @@ function render() {
     checkbox.addEventListener('change', () => {
       habit.done = checkbox.checked;
       saveHabits(habits);
-      // Celebrating at all is gated on the master toggle; the visual half is
-      // gated again on reduced motion, which the OS wins. The clap is not
-      // motion, so it still plays when only the animation is suppressed.
-      const celebrating = habit.done && fxSettings.enabled;
-      if (celebrating && fxSettings.sound) playClap();
+      // Confetti and applause gate independently: either can be enjoyed without
+      // the other. Reduced motion suppresses only the visual, since sound is
+      // not animation. With no burst to watch there is nothing to hold the row
+      // for, so applause alone does not delay the list.
+      if (habit.done && fxSettings.sound) playApplause();
 
-      if (celebrating && !prefersReducedMotion()) {
+      if (habit.done && fxSettings.enabled && !prefersReducedMotion()) {
         celebrate(habit, checkbox);
       } else {
         clearGrace(habit.id);
@@ -509,6 +614,10 @@ fxToggleEl.addEventListener('click', toggleFxPanel);
 // 'input' rather than 'change' so the readouts track the slider as it is dragged.
 [fxEnabledEl, fxSoundEl, fxDurationEl, fxPiecesEl].forEach(el => {
   el.addEventListener('input', updateFxSettings);
+});
+// 'change' fires once on release, so a drag previews only its final value.
+[fxDurationEl, fxPiecesEl].forEach(el => {
+  el.addEventListener('change', () => previewCelebration(el));
 });
 
 loadTheme();
