@@ -158,9 +158,10 @@ h1 {
   background: #fff;
   color: #c0392b;
   cursor: pointer;
-  /* Covers the widest realistic label, "Sure? (99)" at 94px, leaving 8px spare
-     in the 102px the filter row has left over. Without a floor the button
-     would shrink from 90px to 86px on arming and nudge its neighbours. */
+  /* The widest label, "Sure? (99)", measures 90px, so a 94px floor keeps every
+     state under it and the button never resizes. Without it the button would
+     grow from 86px at rest to 90px when armed and nudge its neighbours. The
+     filter row has 102px to spare here, so 94px still leaves 8px of slack. */
   min-width: 94px;
 }
 
