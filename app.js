@@ -1,13 +1,27 @@
 const STORAGE_KEY = 'habits';
 const THEME_KEY = 'theme';
+const FX_KEY = 'fxSettings';
 
-// Confetti tuning. CONFETTI_MS matches the animation duration in style.css and
-// sets how long a completed row is held on screen; the burst nodes live slightly
-// longer so the last (delayed) pieces finish before cleanup.
-const CONFETTI_COUNT = 24;
-const CONFETTI_MS = 700;
-const CONFETTI_CLEANUP_MS = 900;
+// Bounds for the tunable celebration settings. These mirror the min/max on the
+// range inputs in index.html, and are enforced again on load so a hand-edited
+// localStorage cannot produce a 90-second burst or a negative piece count.
+const FX_LIMITS = {
+  burstMs: { min: 200, max: 2000 },
+  pieces: { min: 6, max: 60 },
+};
+
+// Defaults reproduce the original hardcoded effect. Sound starts off: a page
+// that makes noise unprompted on first use is hostile.
+const FX_DEFAULTS = { enabled: true, burstMs: 700, pieces: 24, sound: false };
+
+// How long a row fades out for once the burst has finished. Independent of the
+// burst duration, so it stays a constant.
 const ROW_FADE_MS = 250;
+
+// The largest per-piece launch delay, as a fraction of the burst duration. The
+// nth-child delay rules in style.css scale by this same factor, so the two must
+// be changed together.
+const MAX_PIECE_DELAY_RATIO = 0.12;
 
 // Reads the saved habits array from localStorage, or returns an empty array if none exists.
 function loadHabits() {
@@ -24,7 +38,45 @@ function saveHabits(habits) {
   localStorage.setItem(STORAGE_KEY, JSON.stringify(habits));
 }
 
+// Clamps a value into a range, falling back to the default if it is not a
+// finite number (a hand-edited or corrupt localStorage entry).
+function clampSetting(value, min, max, fallback) {
+  // Number(null), Number('') and Number(false) are all 0, which would silently
+  // clamp to the minimum instead of falling back. Reject them up front. Strings
+  // are still accepted, since the range inputs hand back their value as one.
+  if (value === null || value === '' || typeof value === 'boolean') return fallback;
+  const n = Number(value);
+  if (!Number.isFinite(n)) return fallback;
+  return Math.min(max, Math.max(min, Math.round(n)));
+}
+
+// Reads the saved celebration settings from localStorage, falling back to the
+// defaults for anything missing, corrupt or out of range.
+function loadFxSettings() {
+  let saved = {};
+  try {
+    saved = JSON.parse(localStorage.getItem(FX_KEY)) || {};
+  } catch (e) {
+    saved = {};
+  }
+  return {
+    enabled: typeof saved.enabled === 'boolean' ? saved.enabled : FX_DEFAULTS.enabled,
+    sound: typeof saved.sound === 'boolean' ? saved.sound : FX_DEFAULTS.sound,
+    burstMs: clampSetting(saved.burstMs, FX_LIMITS.burstMs.min, FX_LIMITS.burstMs.max, FX_DEFAULTS.burstMs),
+    pieces: clampSetting(saved.pieces, FX_LIMITS.pieces.min, FX_LIMITS.pieces.max, FX_DEFAULTS.pieces),
+  };
+}
+
+// Writes the current celebration settings to localStorage.
+function saveFxSettings() {
+  localStorage.setItem(FX_KEY, JSON.stringify(fxSettings));
+}
+
 let habits = loadHabits();
+
+// Tunable settings for the completion celebration: whether it plays at all,
+// how long the burst lasts, how many pieces it throws, and whether it claps.
+let fxSettings = loadFxSettings();
 
 // ID of the habit currently being edited, or null if none is being edited.
 let editingId = null;
@@ -56,6 +108,14 @@ const themeToggleEl = document.getElementById('theme-toggle');
 const filterBtns = document.querySelectorAll('[data-filter]');
 const sortToggleEl = document.getElementById('sort-toggle');
 const fxLayerEl = document.getElementById('fx-layer');
+const fxToggleEl = document.getElementById('fx-toggle');
+const fxPanelEl = document.getElementById('fx-panel');
+const fxEnabledEl = document.getElementById('fx-enabled');
+const fxDurationEl = document.getElementById('fx-duration');
+const fxDurationValEl = document.getElementById('fx-duration-val');
+const fxPiecesEl = document.getElementById('fx-pieces');
+const fxPiecesValEl = document.getElementById('fx-pieces-val');
+const fxSoundEl = document.getElementById('fx-sound');
 
 // Applies the given theme ('dark' or 'light') to the page and updates the toggle button's label and state.
 function applyTheme(theme) {
@@ -76,6 +136,38 @@ function toggleTheme() {
   const next = document.body.classList.contains('dark') ? 'light' : 'dark';
   localStorage.setItem(THEME_KEY, next);
   applyTheme(next);
+}
+
+// Syncs the settings panel controls and their readouts to the current
+// fxSettings. The duration and piece sliders stay usable while confetti is off,
+// since turning it back on should restore the values you had chosen.
+function applyFxSettings() {
+  fxEnabledEl.checked = fxSettings.enabled;
+  fxSoundEl.checked = fxSettings.sound;
+  fxDurationEl.value = String(fxSettings.burstMs);
+  fxPiecesEl.value = String(fxSettings.pieces);
+  fxDurationValEl.textContent = fxSettings.burstMs + ' ms';
+  fxPiecesValEl.textContent = String(fxSettings.pieces);
+}
+
+// Reads the four controls back into fxSettings, persists them and refreshes the
+// readouts. The habit list is untouched, so this deliberately does not render().
+function updateFxSettings() {
+  fxSettings.enabled = fxEnabledEl.checked;
+  fxSettings.sound = fxSoundEl.checked;
+  fxSettings.burstMs = clampSetting(fxDurationEl.value, FX_LIMITS.burstMs.min, FX_LIMITS.burstMs.max, FX_DEFAULTS.burstMs);
+  fxSettings.pieces = clampSetting(fxPiecesEl.value, FX_LIMITS.pieces.min, FX_LIMITS.pieces.max, FX_DEFAULTS.pieces);
+  saveFxSettings();
+  applyFxSettings();
+}
+
+// Shows or hides the settings panel, keeping aria-expanded in step for
+// screen readers.
+function toggleFxPanel() {
+  const open = fxPanelEl.hasAttribute('hidden');
+  fxPanelEl.toggleAttribute('hidden', !open);
+  fxToggleEl.setAttribute('aria-expanded', String(open));
+  fxToggleEl.classList.toggle('active', open);
 }
 
 // Returns true if the given habit should be shown under the current filter.
@@ -133,6 +225,65 @@ function prefersReducedMotion() {
   return window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 }
 
+// The shared Web Audio context, created on first use. Browsers block audio
+// until a user gesture, and the first clap always follows a checkbox click, so
+// creating it lazily means it starts unblocked.
+let audioCtx = null;
+
+// Returns the shared AudioContext, creating it on first call. Returns null if
+// the browser has no Web Audio support.
+function getAudioContext() {
+  if (audioCtx) return audioCtx;
+  const Ctor = window.AudioContext || window.webkitAudioContext;
+  if (!Ctor) return null;
+  audioCtx = new Ctor();
+  return audioCtx;
+}
+
+// Plays one short noise burst: the building block of the clap. Band-passed
+// white noise with a sharp exponential decay reads as a hand smack rather than
+// a hiss. `at` is an offset in seconds from now.
+function playClapBurst(ctx, at, gainPeak) {
+  const length = Math.floor(ctx.sampleRate * 0.2);
+  const buffer = ctx.createBuffer(1, length, ctx.sampleRate);
+  const data = buffer.getChannelData(0);
+  for (let i = 0; i < length; i++) {
+    data[i] = Math.random() * 2 - 1;
+  }
+
+  const source = ctx.createBufferSource();
+  source.buffer = buffer;
+
+  const filter = ctx.createBiquadFilter();
+  filter.type = 'bandpass';
+  filter.frequency.value = 1200;
+  filter.Q.value = 1.2;
+
+  const gain = ctx.createGain();
+  const start = ctx.currentTime + at;
+  gain.gain.setValueAtTime(gainPeak, start);
+  gain.gain.exponentialRampToValueAtTime(0.0001, start + 0.15);
+
+  source.connect(filter).connect(gain).connect(ctx.destination);
+  source.start(start);
+  source.stop(start + 0.2);
+}
+
+// Fires a two-hit clap. Audio is decorative, so any failure is swallowed rather
+// than allowed to interrupt marking a habit done.
+function playClap() {
+  try {
+    const ctx = getAudioContext();
+    if (!ctx) return;
+    // A tab restored from the background can come back suspended.
+    if (ctx.state === 'suspended') ctx.resume();
+    playClapBurst(ctx, 0, 0.5);
+    playClapBurst(ctx, 0.03, 0.35);
+  } catch (e) {
+    /* no sound is fine; never break the habit list over it */
+  }
+}
+
 // Cancels any pending exit timers for a habit and drops its grace entry, so the
 // row goes back to obeying the current filter immediately.
 function clearGrace(id) {
@@ -147,12 +298,19 @@ function clearGrace(id) {
 // live in #fx-layer rather than in the list, so they survive the re-render that
 // follows a habit being checked — and play even if its row is filtered away.
 function spawnConfetti(x, y) {
+  const { burstMs, pieces } = fxSettings;
+
   const burst = document.createElement('div');
   burst.className = 'confetti-burst';
   burst.style.setProperty('--x', x + 'px');
   burst.style.setProperty('--y', y + 'px');
+  // Duration and count are set per burst rather than on :root so a burst
+  // already in flight keeps its own timing if the sliders move while it plays.
+  // --count also drives the fan angle, which would otherwise gap or overlap.
+  burst.style.setProperty('--burst-ms', burstMs + 'ms');
+  burst.style.setProperty('--count', pieces);
 
-  for (let i = 0; i < CONFETTI_COUNT; i++) {
+  for (let i = 0; i < pieces; i++) {
     const piece = document.createElement('span');
     piece.className = 'confetti-piece';
     // Only the fan index is set here; style.css derives angle, colour and spin.
@@ -161,7 +319,10 @@ function spawnConfetti(x, y) {
   }
 
   fxLayerEl.appendChild(burst);
-  setTimeout(() => burst.remove(), CONFETTI_CLEANUP_MS);
+  // The last pieces launch a fraction of the duration late, so cleanup has to
+  // trail the burst by that much plus a margin.
+  const cleanupMs = Math.round(burstMs * (1 + MAX_PIECE_DELAY_RATIO)) + 120;
+  setTimeout(() => burst.remove(), cleanupMs);
 }
 
 // Celebrates a habit just marked done: holds its row on screen past the current
@@ -192,7 +353,7 @@ function celebrate(habit, checkboxEl) {
       render();
     }, ROW_FADE_MS);
     graceTimers.set(habit.id, [removeTimer]);
-  }, CONFETTI_MS);
+  }, fxSettings.burstMs);
 
   graceTimers.set(habit.id, [exitTimer]);
 }
@@ -245,7 +406,13 @@ function render() {
     checkbox.addEventListener('change', () => {
       habit.done = checkbox.checked;
       saveHabits(habits);
-      if (habit.done && !prefersReducedMotion()) {
+      // Celebrating at all is gated on the master toggle; the visual half is
+      // gated again on reduced motion, which the OS wins. The clap is not
+      // motion, so it still plays when only the animation is suppressed.
+      const celebrating = habit.done && fxSettings.enabled;
+      if (celebrating && fxSettings.sound) playClap();
+
+      if (celebrating && !prefersReducedMotion()) {
         celebrate(habit, checkbox);
       } else {
         clearGrace(habit.id);
@@ -338,6 +505,12 @@ filterBtns.forEach(btn => {
   btn.addEventListener('click', () => setFilter(btn.dataset.filter));
 });
 sortToggleEl.addEventListener('click', toggleSort);
+fxToggleEl.addEventListener('click', toggleFxPanel);
+// 'input' rather than 'change' so the readouts track the slider as it is dragged.
+[fxEnabledEl, fxSoundEl, fxDurationEl, fxPiecesEl].forEach(el => {
+  el.addEventListener('input', updateFxSettings);
+});
 
 loadTheme();
+applyFxSettings();
 render();

@@ -16,6 +16,8 @@
 - Always confirm with me before adding a new feature or page that wasn't in the original request
 - `render()` wipes and rebuilds the whole list, so an animation attached to a row is destroyed on the next state change — and under the Active filter the row is removed outright
 - Put transient visual effects in the `#fx-layer` overlay instead, and read an element's coordinates *before* calling `render()`
+- Confetti duration and piece count have one source of truth in `fxSettings`; `spawnConfetti()` passes them to CSS as `--burst-ms` and `--count` set *per burst*, so a burst in flight keeps its own timing when the sliders move
+- `--count` also drives the fan angle (`360deg / var(--count)`) — a fixed per-piece angle would gap or overlap once the count changes
 
 ## Do not
 - Add npm packages or a `node_modules` folder

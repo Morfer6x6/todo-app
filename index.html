@@ -9,7 +9,29 @@
 
 <div class="header-row">
   <h1>Habit Tracker</h1>
+  <button id="fx-toggle" type="button" aria-expanded="false" aria-controls="fx-panel" title="Celebration settings">⚙️</button>
   <button id="theme-toggle" type="button" aria-pressed="false">🌙 Dark</button>
+</div>
+
+<div id="fx-panel" role="group" aria-label="Celebration settings" hidden>
+  <div class="fx-field">
+    <label for="fx-enabled">Confetti</label>
+    <input type="checkbox" id="fx-enabled" checked>
+  </div>
+  <div class="fx-field">
+    <label for="fx-duration">Duration</label>
+    <input type="range" id="fx-duration" min="200" max="2000" step="50" value="700">
+    <span class="fx-value" id="fx-duration-val">700 ms</span>
+  </div>
+  <div class="fx-field">
+    <label for="fx-pieces">Pieces</label>
+    <input type="range" id="fx-pieces" min="6" max="60" step="2" value="24">
+    <span class="fx-value" id="fx-pieces-val">24</span>
+  </div>
+  <div class="fx-field">
+    <label for="fx-sound">Clap sound</label>
+    <input type="checkbox" id="fx-sound">
+  </div>
 </div>
 
 <div class="add-row">
