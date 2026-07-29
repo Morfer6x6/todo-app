@@ -1,13 +1,49 @@
 const STORAGE_KEY = 'habits';
 const THEME_KEY = 'theme';
+const FX_KEY = 'fxSettings';
 
-// Confetti tuning. CONFETTI_MS matches the animation duration in style.css and
-// sets how long a completed row is held on screen; the burst nodes live slightly
-// longer so the last (delayed) pieces finish before cleanup.
-const CONFETTI_COUNT = 24;
-const CONFETTI_MS = 700;
-const CONFETTI_CLEANUP_MS = 900;
+// Bounds for the tunable celebration settings. These mirror the min/max on the
+// range inputs in index.html, and are enforced again on load so a hand-edited
+// localStorage cannot produce a 90-second burst or a negative piece count.
+const FX_LIMITS = {
+  burstMs: { min: 200, max: 2000 },
+  pieces: { min: 6, max: 60 },
+};
+
+// Defaults reproduce the original hardcoded effect. Sound starts off: a page
+// that makes noise unprompted on first use is hostile.
+const FX_DEFAULTS = { enabled: true, burstMs: 700, pieces: 24, sound: false };
+
+// How long a row fades out for once the burst has finished. Independent of the
+// burst duration, so it stays a constant.
 const ROW_FADE_MS = 250;
+
+// The largest per-piece launch delay, as a fraction of the burst duration. The
+// nth-child delay rules in style.css scale by this same factor, so the two must
+// be changed together.
+const MAX_PIECE_DELAY_RATIO = 0.12;
+
+// Applause tuning. The crowd is sized by rate rather than a fixed count, so the
+// density stays the same whatever length you pick — a longer celebration means
+// more claps, not slower ones. CLAP_MAX bounds the node count on long bursts.
+const CLAPS_PER_SECOND = 30;
+const CLAP_MIN = 2;
+const CLAP_MAX = 96;
+
+// Per-clap variation. Identical claps read as one person repeating themselves,
+// so each gets its own filter centre, decay and level.
+const CLAP_FREQ_MIN = 900;
+const CLAP_FREQ_MAX = 2000;
+const CLAP_DECAY_MIN = 0.12;
+const CLAP_DECAY_MAX = 0.20;
+
+// Fractions of the applause at which the crowd reaches full volume and starts
+// dying down. A real room swells and tapers; it does not start and stop flat.
+const CLAP_SWELL_END = 0.15;
+const CLAP_TAPER_START = 0.65;
+
+// Seconds of white noise generated once and shared by every clap.
+const NOISE_BUFFER_SECONDS = 1;
 
 // Reads the saved habits array from localStorage, or returns an empty array if none exists.
 function loadHabits() {
@@ -24,7 +60,45 @@ function saveHabits(habits) {
   localStorage.setItem(STORAGE_KEY, JSON.stringify(habits));
 }
 
+// Clamps a value into a range, falling back to the default if it is not a
+// finite number (a hand-edited or corrupt localStorage entry).
+function clampSetting(value, min, max, fallback) {
+  // Number(null), Number('') and Number(false) are all 0, which would silently
+  // clamp to the minimum instead of falling back. Reject them up front. Strings
+  // are still accepted, since the range inputs hand back their value as one.
+  if (value === null || value === '' || typeof value === 'boolean') return fallback;
+  const n = Number(value);
+  if (!Number.isFinite(n)) return fallback;
+  return Math.min(max, Math.max(min, Math.round(n)));
+}
+
+// Reads the saved celebration settings from localStorage, falling back to the
+// defaults for anything missing, corrupt or out of range.
+function loadFxSettings() {
+  let saved = {};
+  try {
+    saved = JSON.parse(localStorage.getItem(FX_KEY)) || {};
+  } catch (e) {
+    saved = {};
+  }
+  return {
+    enabled: typeof saved.enabled === 'boolean' ? saved.enabled : FX_DEFAULTS.enabled,
+    sound: typeof saved.sound === 'boolean' ? saved.sound : FX_DEFAULTS.sound,
+    burstMs: clampSetting(saved.burstMs, FX_LIMITS.burstMs.min, FX_LIMITS.burstMs.max, FX_DEFAULTS.burstMs),
+    pieces: clampSetting(saved.pieces, FX_LIMITS.pieces.min, FX_LIMITS.pieces.max, FX_DEFAULTS.pieces),
+  };
+}
+
+// Writes the current celebration settings to localStorage.
+function saveFxSettings() {
+  localStorage.setItem(FX_KEY, JSON.stringify(fxSettings));
+}
+
 let habits = loadHabits();
+
+// Tunable settings for the completion celebration: whether it plays at all,
+// how long the burst lasts, how many pieces it throws, and whether it claps.
+let fxSettings = loadFxSettings();
 
 // ID of the habit currently being edited, or null if none is being edited.
 let editingId = null;
@@ -56,6 +130,14 @@ const themeToggleEl = document.getElementById('theme-toggle');
 const filterBtns = document.querySelectorAll('[data-filter]');
 const sortToggleEl = document.getElementById('sort-toggle');
 const fxLayerEl = document.getElementById('fx-layer');
+const fxToggleEl = document.getElementById('fx-toggle');
+const fxPanelEl = document.getElementById('fx-panel');
+const fxEnabledEl = document.getElementById('fx-enabled');
+const fxDurationEl = document.getElementById('fx-duration');
+const fxDurationValEl = document.getElementById('fx-duration-val');
+const fxPiecesEl = document.getElementById('fx-pieces');
+const fxPiecesValEl = document.getElementById('fx-pieces-val');
+const fxSoundEl = document.getElementById('fx-sound');
 
 // Applies the given theme ('dark' or 'light') to the page and updates the toggle button's label and state.
 function applyTheme(theme) {
@@ -76,6 +158,64 @@ function toggleTheme() {
   const next = document.body.classList.contains('dark') ? 'light' : 'dark';
   localStorage.setItem(THEME_KEY, next);
   applyTheme(next);
+}
+
+// Syncs the settings panel controls and their readouts to the current
+// fxSettings. The duration and piece sliders stay usable while confetti is off,
+// since turning it back on should restore the values you had chosen.
+function applyFxSettings() {
+  fxEnabledEl.checked = fxSettings.enabled;
+  fxSoundEl.checked = fxSettings.sound;
+  fxDurationEl.value = String(fxSettings.burstMs);
+  fxPiecesEl.value = String(fxSettings.pieces);
+  fxDurationValEl.textContent = fxSettings.burstMs + ' ms';
+  fxPiecesValEl.textContent = String(fxSettings.pieces);
+}
+
+// Reads the four controls back into fxSettings, persists them and refreshes the
+// readouts. The habit list is untouched, so this deliberately does not render().
+function updateFxSettings() {
+  fxSettings.enabled = fxEnabledEl.checked;
+  fxSettings.sound = fxSoundEl.checked;
+  fxSettings.burstMs = clampSetting(fxDurationEl.value, FX_LIMITS.burstMs.min, FX_LIMITS.burstMs.max, FX_DEFAULTS.burstMs);
+  fxSettings.pieces = clampSetting(fxPiecesEl.value, FX_LIMITS.pieces.min, FX_LIMITS.pieces.max, FX_DEFAULTS.pieces);
+  saveFxSettings();
+  applyFxSettings();
+}
+
+// The burst from the most recent slider preview, so the next one can replace it
+// instead of stacking. Null once it has been cleaned up.
+let previewBurst = null;
+
+// Fires a sample celebration from a slider, so the settings can be tuned
+// without marking a real habit done. Mirrors the real gating exactly: visual
+// only if confetti would show, applause only if sound is on. Bound to 'change'
+// rather than 'input', which fires on release and so debounces a drag for free.
+function previewCelebration(sliderEl) {
+  if (fxSettings.sound) playApplause();
+  if (!fxSettings.enabled || prefersReducedMotion()) return;
+
+  // Drop a preview still in flight, so tweaking repeatedly shows the latest
+  // settings rather than piling bursts on top of each other. Only previews are
+  // tracked this way; bursts from real habits are left alone.
+  if (previewBurst) previewBurst.remove();
+
+  // Anchor the burst on the slider thumb, so the preview comes from the control
+  // being adjusted rather than from nowhere in particular.
+  const rect = sliderEl.getBoundingClientRect();
+  const min = Number(sliderEl.min);
+  const fraction = (Number(sliderEl.value) - min) / (Number(sliderEl.max) - min);
+  spawnConfetti(rect.left + fraction * rect.width, rect.top + rect.height / 2);
+  previewBurst = fxLayerEl.lastElementChild;
+}
+
+// Shows or hides the settings panel, keeping aria-expanded in step for
+// screen readers.
+function toggleFxPanel() {
+  const open = fxPanelEl.hasAttribute('hidden');
+  fxPanelEl.toggleAttribute('hidden', !open);
+  fxToggleEl.setAttribute('aria-expanded', String(open));
+  fxToggleEl.classList.toggle('active', open);
 }
 
 // Returns true if the given habit should be shown under the current filter.
@@ -133,6 +273,122 @@ function prefersReducedMotion() {
   return window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 }
 
+// The shared Web Audio context, created on first use. Browsers block audio
+// until a user gesture, and the first clap always follows a checkbox click, so
+// creating it lazily means it starts unblocked.
+let audioCtx = null;
+
+// Returns the shared AudioContext, creating it on first call. Returns null if
+// the browser has no Web Audio support.
+function getAudioContext() {
+  if (audioCtx) return audioCtx;
+  const Ctor = window.AudioContext || window.webkitAudioContext;
+  if (!Ctor) return null;
+  audioCtx = new Ctor();
+  return audioCtx;
+}
+
+// The shared noise buffer, cached per context. Filling one buffer per clap
+// would mean hundreds of thousands of Math.random() calls on the main thread
+// for a single applause; instead every clap reads the same noise from a
+// different random offset, which is just as varied and costs nothing.
+let noiseBuffer = null;
+let noiseBufferCtx = null;
+
+// Returns the shared white-noise buffer, generating it on first use. Keyed on
+// the context so an OfflineAudioContext (used by the tests) gets its own.
+function getNoiseBuffer(ctx) {
+  if (noiseBuffer && noiseBufferCtx === ctx) return noiseBuffer;
+  const length = Math.floor(ctx.sampleRate * NOISE_BUFFER_SECONDS);
+  const buffer = ctx.createBuffer(1, length, ctx.sampleRate);
+  const data = buffer.getChannelData(0);
+  for (let i = 0; i < length; i++) {
+    data[i] = Math.random() * 2 - 1;
+  }
+  noiseBuffer = buffer;
+  noiseBufferCtx = ctx;
+  return buffer;
+}
+
+// Returns a random number in [min, max).
+function randBetween(min, max) {
+  return min + Math.random() * (max - min);
+}
+
+// Schedules one clap at absolute time `at` on the context clock. Band-passed
+// noise with a sharp exponential decay reads as a hand smack rather than a
+// hiss, and the panner places this clapper somewhere in the stereo field —
+// which is what makes a crowd sound like a crowd instead of one fast clapper.
+function scheduleClap(ctx, dest, at) {
+  const decay = randBetween(CLAP_DECAY_MIN, CLAP_DECAY_MAX);
+  const buffer = getNoiseBuffer(ctx);
+  // Start somewhere random in the shared noise so no two claps are identical.
+  const offset = Math.random() * (NOISE_BUFFER_SECONDS - decay);
+
+  const source = ctx.createBufferSource();
+  source.buffer = buffer;
+
+  const filter = ctx.createBiquadFilter();
+  filter.type = 'bandpass';
+  filter.frequency.value = randBetween(CLAP_FREQ_MIN, CLAP_FREQ_MAX);
+  filter.Q.value = 1.2;
+
+  const gain = ctx.createGain();
+  gain.gain.setValueAtTime(randBetween(0.5, 1), at);
+  gain.gain.exponentialRampToValueAtTime(0.0001, at + decay);
+
+  const panner = ctx.createStereoPanner();
+  panner.pan.value = randBetween(-0.8, 0.8);
+
+  source.connect(filter).connect(gain).connect(panner).connect(dest);
+  source.start(at, offset, decay);
+}
+
+// Applauds for exactly as long as the celebration lasts, with a crowd sized by
+// that length. Everything is scheduled up front on the audio clock, so it needs
+// no timers and cannot drift. Audio is decorative, so any failure is swallowed
+// rather than allowed to interrupt marking a habit done.
+function playApplause(ctx = getAudioContext(), seconds = fxSettings.burstMs / 1000) {
+  try {
+    if (!ctx) return null;
+    // A tab restored from the background can come back suspended.
+    if (ctx.state === 'suspended') ctx.resume();
+
+    const count = Math.min(CLAP_MAX, Math.max(CLAP_MIN, Math.round(seconds * CLAPS_PER_SECOND)));
+    const start = ctx.currentTime;
+
+    // Overlapping claps sum, so the master pulls back to stop them clipping.
+    // The attenuation depends on how many claps sound *at once*, which is
+    // CLAPS_PER_SECOND x the average decay — a constant. Scaling by the total
+    // count instead would make a long applause quieter than a short one, when
+    // the two should differ in length only. Noise sums as sqrt, hence sqrt.
+    const compressor = ctx.createDynamicsCompressor();
+    compressor.threshold.value = -6;
+    compressor.ratio.value = 4;
+    const master = ctx.createGain();
+    master.connect(compressor).connect(ctx.destination);
+
+    const overlap = CLAPS_PER_SECOND * (CLAP_DECAY_MIN + CLAP_DECAY_MAX) / 2;
+    const peak = 1.6 / Math.sqrt(overlap);
+    master.gain.setValueAtTime(0.0001, start);
+    master.gain.linearRampToValueAtTime(peak, start + seconds * CLAP_SWELL_END);
+    master.gain.setValueAtTime(peak, start + seconds * CLAP_TAPER_START);
+    master.gain.linearRampToValueAtTime(0.0001, start + seconds);
+
+    // One clap per slot, placed randomly inside it. Evenly spacing them would
+    // sound mechanical; placing them uniformly at random would clump and leave
+    // audible holes. Per-slot jitter gives an irregular but gapless crowd.
+    const slot = seconds / count;
+    for (let i = 0; i < count; i++) {
+      scheduleClap(ctx, master, start + (i + Math.random()) * slot);
+    }
+    return count;
+  } catch (e) {
+    /* no sound is fine; never break the habit list over it */
+    return null;
+  }
+}
+
 // Cancels any pending exit timers for a habit and drops its grace entry, so the
 // row goes back to obeying the current filter immediately.
 function clearGrace(id) {
@@ -147,12 +403,19 @@ function clearGrace(id) {
 // live in #fx-layer rather than in the list, so they survive the re-render that
 // follows a habit being checked — and play even if its row is filtered away.
 function spawnConfetti(x, y) {
+  const { burstMs, pieces } = fxSettings;
+
   const burst = document.createElement('div');
   burst.className = 'confetti-burst';
   burst.style.setProperty('--x', x + 'px');
   burst.style.setProperty('--y', y + 'px');
+  // Duration and count are set per burst rather than on :root so a burst
+  // already in flight keeps its own timing if the sliders move while it plays.
+  // --count also drives the fan angle, which would otherwise gap or overlap.
+  burst.style.setProperty('--burst-ms', burstMs + 'ms');
+  burst.style.setProperty('--count', pieces);
 
-  for (let i = 0; i < CONFETTI_COUNT; i++) {
+  for (let i = 0; i < pieces; i++) {
     const piece = document.createElement('span');
     piece.className = 'confetti-piece';
     // Only the fan index is set here; style.css derives angle, colour and spin.
@@ -161,7 +424,10 @@ function spawnConfetti(x, y) {
   }
 
   fxLayerEl.appendChild(burst);
-  setTimeout(() => burst.remove(), CONFETTI_CLEANUP_MS);
+  // The last pieces launch a fraction of the duration late, so cleanup has to
+  // trail the burst by that much plus a margin.
+  const cleanupMs = Math.round(burstMs * (1 + MAX_PIECE_DELAY_RATIO)) + 120;
+  setTimeout(() => burst.remove(), cleanupMs);
 }
 
 // Celebrates a habit just marked done: holds its row on screen past the current
@@ -192,7 +458,7 @@ function celebrate(habit, checkboxEl) {
       render();
     }, ROW_FADE_MS);
     graceTimers.set(habit.id, [removeTimer]);
-  }, CONFETTI_MS);
+  }, fxSettings.burstMs);
 
   graceTimers.set(habit.id, [exitTimer]);
 }
@@ -245,7 +511,13 @@ function render() {
     checkbox.addEventListener('change', () => {
       habit.done = checkbox.checked;
       saveHabits(habits);
-      if (habit.done && !prefersReducedMotion()) {
+      // Confetti and applause gate independently: either can be enjoyed without
+      // the other. Reduced motion suppresses only the visual, since sound is
+      // not animation. With no burst to watch there is nothing to hold the row
+      // for, so applause alone does not delay the list.
+      if (habit.done && fxSettings.sound) playApplause();
+
+      if (habit.done && fxSettings.enabled && !prefersReducedMotion()) {
         celebrate(habit, checkbox);
       } else {
         clearGrace(habit.id);
@@ -338,6 +610,16 @@ filterBtns.forEach(btn => {
   btn.addEventListener('click', () => setFilter(btn.dataset.filter));
 });
 sortToggleEl.addEventListener('click', toggleSort);
+fxToggleEl.addEventListener('click', toggleFxPanel);
+// 'input' rather than 'change' so the readouts track the slider as it is dragged.
+[fxEnabledEl, fxSoundEl, fxDurationEl, fxPiecesEl].forEach(el => {
+  el.addEventListener('input', updateFxSettings);
+});
+// 'change' fires once on release, so a drag previews only its final value.
+[fxDurationEl, fxPiecesEl].forEach(el => {
+  el.addEventListener('change', () => previewCelebration(el));
+});
 
 loadTheme();
+applyFxSettings();
 render();

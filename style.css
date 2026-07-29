@@ -18,6 +18,76 @@ body {
 h1 {
   font-size: 1.5rem;
   margin: 0;
+  /* Absorbs the free space so the two header buttons group on the right. */
+  margin-right: auto;
+}
+
+/* ---------- Celebration settings panel ---------- */
+
+#fx-toggle {
+  flex-shrink: 0;
+  padding: 6px 10px;
+  font-size: 0.9rem;
+  line-height: 1;
+  border: 1px solid #ccc;
+  border-radius: 6px;
+  background: #fff;
+  cursor: pointer;
+}
+
+#fx-toggle:hover,
+#fx-toggle.active {
+  background: #eee;
+}
+
+/* An author `display` beats the UA stylesheet's [hidden] rule, so the hidden
+   state has to be restated explicitly or the panel is never collapsed. */
+#fx-panel[hidden] {
+  display: none;
+}
+
+#fx-panel {
+  display: grid;
+  gap: 10px;
+  margin-bottom: 1.5rem;
+  padding: 12px 14px;
+  border: 1px solid #ccc;
+  border-radius: 6px;
+  background: #fff;
+  font-size: 0.9rem;
+}
+
+/* Label | control | readout. The readout column is fixed so the row does not
+   jog sideways as the number changes width. */
+.fx-field {
+  display: grid;
+  grid-template-columns: 5.5rem 1fr 3.5rem;
+  align-items: center;
+  gap: 10px;
+}
+
+.fx-field label {
+  cursor: pointer;
+}
+
+/* Checkbox rows have no readout, so the control sits in the middle column and
+   is pulled to the left rather than stretched across it. */
+.fx-field input[type="checkbox"] {
+  justify-self: start;
+  width: 16px;
+  height: 16px;
+  cursor: pointer;
+}
+
+.fx-field input[type="range"] {
+  width: 100%;
+  cursor: pointer;
+}
+
+.fx-value {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  color: #666;
 }
 
 #theme-toggle {
@@ -211,6 +281,13 @@ p.empty-msg {
 
 /* ---------- Completion confetti ---------- */
 
+/* Fallbacks only. spawnConfetti() sets both of these on each .confetti-burst,
+   so these values apply only if a burst is ever created without them. */
+:root {
+  --burst-ms: 700ms;
+  --count: 24;
+}
+
 /* Full-viewport overlay hosting the bursts. Sits above the list but must never
    intercept clicks, and clips stray pieces instead of growing the page. */
 #fx-layer {
@@ -238,14 +315,17 @@ p.empty-msg {
   top: 0;
   width: 0;
   height: 0;
-  /* Even 24-piece fan; the nth-child rules below break up the regularity. */
-  --angle: calc(var(--i) * 15deg);
+  /* Even fan across a full circle, whatever the piece count. Dividing 360deg by
+     --count is what keeps the spread gapless when the count slider moves; a
+     fixed per-piece angle would leave a wedge missing or overlap past 360deg.
+     The nth-child rules below break up the regularity. */
+  --angle: calc(var(--i) * (360deg / var(--count)));
   --dist: 70px;
   --fall: 96px;
   --spin: 540deg;
   --chip: #3a7bfd;
   --delay: 0ms;
-  animation: confetti-launch 700ms cubic-bezier(0.15, 0.85, 0.3, 1) var(--delay) forwards;
+  animation: confetti-launch var(--burst-ms) cubic-bezier(0.15, 0.85, 0.3, 1) var(--delay) forwards;
 }
 
 /* The visible chip: falls under gravity while spinning and fading. Separating
@@ -260,7 +340,7 @@ p.empty-msg {
   height: 6px;
   background: var(--chip);
   border-radius: 1px;
-  animation: confetti-fall 700ms cubic-bezier(0.4, 0, 1, 1) var(--delay) forwards;
+  animation: confetti-fall var(--burst-ms) cubic-bezier(0.4, 0, 1, 1) var(--delay) forwards;
 }
 
 @keyframes confetti-launch {
@@ -302,8 +382,11 @@ p.empty-msg {
 .confetti-piece:nth-child(6n + 5) { --chip: #9b5de5; }
 .confetti-piece:nth-child(6n)     { --chip: #ffd23f; }
 
-.confetti-piece:nth-child(3n + 2) { --delay: 40ms; }
-.confetti-piece:nth-child(3n)     { --delay: 80ms; }
+/* Launch delays are a fraction of the burst rather than fixed milliseconds, so
+   a short burst does not spend a quarter of itself waiting. The 0.12 ceiling is
+   mirrored by MAX_PIECE_DELAY_RATIO in app.js, which sizes the cleanup timer. */
+.confetti-piece:nth-child(3n + 2) { --delay: calc(var(--burst-ms) * 0.06); }
+.confetti-piece:nth-child(3n)     { --delay: calc(var(--burst-ms) * 0.12); }
 
 /* Mix round chips in among the rectangles. */
 .confetti-piece:nth-child(5n)::before {
@@ -348,6 +431,26 @@ li.habit.leaving {
 body.dark {
   background: #1a1a1d;
   color: #e6e6e6;
+}
+
+body.dark #fx-toggle {
+  background: #2a2a2f;
+  border-color: #444;
+}
+
+body.dark #fx-toggle:hover,
+body.dark #fx-toggle.active {
+  background: #35353b;
+}
+
+body.dark #fx-panel {
+  background: #2a2a2f;
+  border-color: #444;
+  color: #eee;
+}
+
+body.dark .fx-value {
+  color: #aaa;
 }
 
 body.dark #theme-toggle {
