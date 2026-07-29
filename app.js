@@ -188,14 +188,28 @@ function updateFxSettings() {
 // instead of stacking. Null once it has been cleaned up.
 let previewBurst = null;
 
-// Fires a sample celebration from a slider, so the settings can be tuned
-// without marking a real habit done. Mirrors the real gating exactly: visual
-// only if confetti would show, applause only if sound is on. Bound to 'change'
-// rather than 'input', which fires on release and so debounces a drag for free.
-function previewCelebration(sliderEl) {
+// Fires the celebration at a point on screen, applying the gates every caller
+// needs: applause rides on its own setting, confetti additionally needs the
+// visual toggle and is suppressed when the OS asks for reduced motion. Returns
+// the burst element, or null when no confetti was drawn.
+function celebrateAt(x, y) {
   if (fxSettings.sound) playApplause();
-  if (!fxSettings.enabled || prefersReducedMotion()) return;
+  if (!fxSettings.enabled || prefersReducedMotion()) return null;
+  spawnConfetti(x, y);
+  return fxLayerEl.lastElementChild;
+}
 
+// Centre of an element in viewport coordinates, which is what spawnConfetti
+// expects.
+function centreOf(el) {
+  const rect = el.getBoundingClientRect();
+  return { x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 };
+}
+
+// Fires a sample celebration from a slider, so the settings can be tuned
+// without marking a real habit done. Bound to 'change' rather than 'input',
+// which fires on release and so debounces a drag for free.
+function previewCelebration(sliderEl) {
   // Drop a preview still in flight, so tweaking repeatedly shows the latest
   // settings rather than piling bursts on top of each other. Only previews are
   // tracked this way; bursts from real habits are left alone.
@@ -206,8 +220,7 @@ function previewCelebration(sliderEl) {
   const rect = sliderEl.getBoundingClientRect();
   const min = Number(sliderEl.min);
   const fraction = (Number(sliderEl.value) - min) / (Number(sliderEl.max) - min);
-  spawnConfetti(rect.left + fraction * rect.width, rect.top + rect.height / 2);
-  previewBurst = fxLayerEl.lastElementChild;
+  previewBurst = celebrateAt(rect.left + fraction * rect.width, rect.top + rect.height / 2);
 }
 
 // Shows or hides the settings panel, keeping aria-expanded in step for
@@ -267,6 +280,10 @@ function clearCompleted() {
     return;
   }
 
+  // Read the button's position before anything re-renders, per the same rule
+  // the row celebration follows.
+  const origin = centreOf(clearBtnEl);
+
   // Cancel any celebration still running for these habits before they go, or
   // their timers would fire against rows that no longer exist.
   habits.filter(h => h.done).forEach(h => clearGrace(h.id));
@@ -274,6 +291,10 @@ function clearCompleted() {
   saveHabits(habits);
   resetClearConfirm();
   render();
+
+  // Clearing a batch of finished habits is worth the same celebration as
+  // finishing one. Fired after render() so it is not wiped by the rebuild.
+  celebrateAt(origin.x, origin.y);
 }
 
 // Returns true if the given habit should be shown under the current filter.
