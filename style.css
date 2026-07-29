@@ -139,25 +139,29 @@ h1 {
   justify-content: space-between;
   gap: 8px;
   margin-bottom: 1rem;
-  /* Four controls no longer fit on a narrow screen; let them drop to a second
-     line instead of pushing the page into horizontal scroll. */
+  /* Safety net for phones only. At the 480px page width all four controls fit
+     on one line, so this never triggers there — but below roughly 470px of
+     content they would overflow, and wrapping beats horizontal scroll. */
   flex-wrap: wrap;
 }
 
 /* Bulk delete. Shares the filter buttons' shape but reads as an action, not a
    filter — hence the warning colour borrowed from the per-row Remove button. */
 .clear-btn {
-  padding: 5px 12px;
+  /* 10px rather than the 12px the filter buttons use: it buys the few pixels
+     that keep the widest confirming label under the min-width floor below, so
+     arming the button never changes its size. */
+  padding: 5px 10px;
   font-size: 0.9rem;
   border: 1px solid #ccc;
   border-radius: 6px;
   background: #fff;
   color: #c0392b;
   cursor: pointer;
-  /* Wide enough for "Clear completed (99)". The confirming label is much
-     shorter, and without a floor the button would shrink on click — enough to
-     un-wrap the whole row, so the layout jumped every time you armed it. */
-  min-width: 170px;
+  /* Covers the widest realistic label, "Sure? (99)" at 94px, leaving 8px spare
+     in the 102px the filter row has left over. Without a floor the button
+     would shrink from 90px to 86px on arming and nudge its neighbours. */
+  min-width: 94px;
 }
 
 .clear-btn:not(:disabled):hover {

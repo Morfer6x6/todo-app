@@ -245,7 +245,9 @@ function resetClearConfirm() {
 function updateClearButton() {
   const done = countCompleted();
   resetClearConfirm();
-  clearBtnEl.textContent = 'Clear completed (' + done + ')';
+  // Kept short so all four controls fit the filter row on one line; the
+  // neighbouring "Completed" filter supplies the missing word.
+  clearBtnEl.textContent = 'Clear (' + done + ')';
   clearBtnEl.disabled = done === 0;
 }
 
