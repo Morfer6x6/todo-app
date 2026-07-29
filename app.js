@@ -129,6 +129,7 @@ const addBtn = document.getElementById('add-btn');
 const themeToggleEl = document.getElementById('theme-toggle');
 const filterBtns = document.querySelectorAll('[data-filter]');
 const sortToggleEl = document.getElementById('sort-toggle');
+const clearBtnEl = document.getElementById('clear-completed');
 const fxLayerEl = document.getElementById('fx-layer');
 const fxToggleEl = document.getElementById('fx-toggle');
 const fxPanelEl = document.getElementById('fx-panel');
@@ -187,14 +188,28 @@ function updateFxSettings() {
 // instead of stacking. Null once it has been cleaned up.
 let previewBurst = null;
 
-// Fires a sample celebration from a slider, so the settings can be tuned
-// without marking a real habit done. Mirrors the real gating exactly: visual
-// only if confetti would show, applause only if sound is on. Bound to 'change'
-// rather than 'input', which fires on release and so debounces a drag for free.
-function previewCelebration(sliderEl) {
+// Fires the celebration at a point on screen, applying the gates every caller
+// needs: applause rides on its own setting, confetti additionally needs the
+// visual toggle and is suppressed when the OS asks for reduced motion. Returns
+// the burst element, or null when no confetti was drawn.
+function celebrateAt(x, y) {
   if (fxSettings.sound) playApplause();
-  if (!fxSettings.enabled || prefersReducedMotion()) return;
+  if (!fxSettings.enabled || prefersReducedMotion()) return null;
+  spawnConfetti(x, y);
+  return fxLayerEl.lastElementChild;
+}
 
+// Centre of an element in viewport coordinates, which is what spawnConfetti
+// expects.
+function centreOf(el) {
+  const rect = el.getBoundingClientRect();
+  return { x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 };
+}
+
+// Fires a sample celebration from a slider, so the settings can be tuned
+// without marking a real habit done. Bound to 'change' rather than 'input',
+// which fires on release and so debounces a drag for free.
+function previewCelebration(sliderEl) {
   // Drop a preview still in flight, so tweaking repeatedly shows the latest
   // settings rather than piling bursts on top of each other. Only previews are
   // tracked this way; bursts from real habits are left alone.
@@ -205,8 +220,7 @@ function previewCelebration(sliderEl) {
   const rect = sliderEl.getBoundingClientRect();
   const min = Number(sliderEl.min);
   const fraction = (Number(sliderEl.value) - min) / (Number(sliderEl.max) - min);
-  spawnConfetti(rect.left + fraction * rect.width, rect.top + rect.height / 2);
-  previewBurst = fxLayerEl.lastElementChild;
+  previewBurst = celebrateAt(rect.left + fraction * rect.width, rect.top + rect.height / 2);
 }
 
 // Shows or hides the settings panel, keeping aria-expanded in step for
@@ -216,6 +230,71 @@ function toggleFxPanel() {
   fxPanelEl.toggleAttribute('hidden', !open);
   fxToggleEl.setAttribute('aria-expanded', String(open));
   fxToggleEl.classList.toggle('active', open);
+}
+
+// How long the Clear button waits for the confirming second click before it
+// gives up and returns to its normal label.
+const CLEAR_CONFIRM_MS = 3000;
+
+// Pending timer that reverts the Clear button out of its confirming state.
+let clearConfirmTimer = null;
+
+// Returns how many habits are currently marked done.
+function countCompleted() {
+  return habits.filter(h => h.done).length;
+}
+
+// Takes the Clear button out of its confirming state and cancels the timer that
+// would have done so on its own.
+function resetClearConfirm() {
+  if (clearConfirmTimer) clearTimeout(clearConfirmTimer);
+  clearConfirmTimer = null;
+  clearBtnEl.classList.remove('confirming');
+}
+
+// Refreshes the Clear button's label, count and enabled state, and drops any
+// half-finished confirmation. Called from render() before its empty-list early
+// return, so the button is still updated when the last habit disappears.
+function updateClearButton() {
+  const done = countCompleted();
+  resetClearConfirm();
+  // Kept short so all four controls fit the filter row on one line; the
+  // neighbouring "Completed" filter supplies the missing word.
+  clearBtnEl.textContent = 'Clear (' + done + ')';
+  clearBtnEl.disabled = done === 0;
+}
+
+// Removes every completed habit, but only on a second click: the first click
+// arms the button and it disarms itself after CLEAR_CONFIRM_MS. Deleting a
+// dozen rows at once has no undo, so it should not be one stray click away.
+function clearCompleted() {
+  if (countCompleted() === 0) return;
+
+  if (!clearBtnEl.classList.contains('confirming')) {
+    clearBtnEl.classList.add('confirming');
+    clearBtnEl.textContent = 'Sure? (' + countCompleted() + ')';
+    clearConfirmTimer = setTimeout(() => {
+      resetClearConfirm();
+      updateClearButton();
+    }, CLEAR_CONFIRM_MS);
+    return;
+  }
+
+  // Read the button's position before anything re-renders, per the same rule
+  // the row celebration follows.
+  const origin = centreOf(clearBtnEl);
+
+  // Cancel any celebration still running for these habits before they go, or
+  // their timers would fire against rows that no longer exist.
+  habits.filter(h => h.done).forEach(h => clearGrace(h.id));
+  habits = habits.filter(h => !h.done);
+  saveHabits(habits);
+  resetClearConfirm();
+  render();
+
+  // Clearing a batch of finished habits is worth the same celebration as
+  // finishing one. Fired after render() so it is not wiped by the rebuild.
+  celebrateAt(origin.x, origin.y);
 }
 
 // Returns true if the given habit should be shown under the current filter.
@@ -467,6 +546,10 @@ function celebrate(habit, checkboxEl) {
 function render() {
   listEl.innerHTML = '';
 
+  // Before the early return below, so clearing the last habit still disables
+  // the button rather than leaving it stuck on its previous count.
+  updateClearButton();
+
   if (habits.length === 0) {
     const msg = document.createElement('p');
     msg.className = 'empty-msg';
@@ -610,6 +693,7 @@ filterBtns.forEach(btn => {
   btn.addEventListener('click', () => setFilter(btn.dataset.filter));
 });
 sortToggleEl.addEventListener('click', toggleSort);
+clearBtnEl.addEventListener('click', clearCompleted);
 fxToggleEl.addEventListener('click', toggleFxPanel);
 // 'input' rather than 'change' so the readouts track the slider as it is dragged.
 [fxEnabledEl, fxSoundEl, fxDurationEl, fxPiecesEl].forEach(el => {

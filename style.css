@@ -139,6 +139,51 @@ h1 {
   justify-content: space-between;
   gap: 8px;
   margin-bottom: 1rem;
+  /* Safety net for phones only. At the 480px page width all four controls fit
+     on one line, so this never triggers there — but below roughly 470px of
+     content they would overflow, and wrapping beats horizontal scroll. */
+  flex-wrap: wrap;
+}
+
+/* Bulk delete. Shares the filter buttons' shape but reads as an action, not a
+   filter — hence the warning colour borrowed from the per-row Remove button. */
+.clear-btn {
+  /* 10px rather than the 12px the filter buttons use: it buys the few pixels
+     that keep the widest confirming label under the min-width floor below, so
+     arming the button never changes its size. */
+  padding: 5px 10px;
+  font-size: 0.9rem;
+  border: 1px solid #ccc;
+  border-radius: 6px;
+  background: #fff;
+  color: #c0392b;
+  cursor: pointer;
+  /* The widest label, "Sure? (99)", measures 90px, so a 94px floor keeps every
+     state under it and the button never resizes. Without it the button would
+     grow from 86px at rest to 90px when armed and nudge its neighbours. The
+     filter row has 102px to spare here, so 94px still leaves 8px of slack. */
+  min-width: 94px;
+}
+
+.clear-btn:not(:disabled):hover {
+  background: #fdecea;
+  border-color: #c0392b;
+}
+
+/* Dimmed and inert when there is nothing to clear. Matches .seg-btn:disabled so
+   the two disabled controls in this row look the same. */
+.clear-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+/* Armed: one more click deletes. Filled rather than outlined, so the change of
+   state is obvious at a glance and not just a wording difference. */
+.clear-btn.confirming {
+  background: #c0392b;
+  border-color: #c0392b;
+  color: #fff;
+  font-weight: 600;
 }
 
 .filter-btn {
@@ -486,6 +531,23 @@ body.dark li.habit input.edit-input {
 
 body.dark p.empty-msg {
   color: #999;
+}
+
+body.dark .clear-btn {
+  background: #2a2a2f;
+  border-color: #444;
+  color: #ff7b6b;
+}
+
+body.dark .clear-btn:not(:disabled):hover {
+  background: #3a2a2a;
+  border-color: #ff7b6b;
+}
+
+body.dark .clear-btn.confirming {
+  background: #c0392b;
+  border-color: #c0392b;
+  color: #fff;
 }
 
 body.dark .filter-btn {
