@@ -1,2 +1,45 @@
 # Claude Code machine-local settings
 .claude/settings.local.json
+
+# OS file-manager cruft
+.DS_Store
+._*
+.Spotlight-V100
+.Trashes
+Thumbs.db
+ehthumbs.db
+# Both cases: Windows writes desktop.ini lowercase, and ignore matching is
+# only case-insensitive on machines where core.ignorecase is set.
+Desktop.ini
+desktop.ini
+$RECYCLE.BIN/
+
+# Editor and IDE state
+.vscode/
+.idea/
+.history/
+*.sublime-workspace
+*.swp
+*.swo
+*~
+
+# Local secrets and machine-specific config. .env.* is deliberately broad so
+# .env.production and friends can never be committed; the negations below let
+# checked-in templates through.
+.env
+.env.*
+!.env.example
+!.env.sample
+!.env.template
+
+# Logs, temp and backup files from local tooling
+*.log
+logs/
+*.tmp
+*.temp
+*.bak
+
+# Guard only — this project has no build step and adds no npm packages
+# (see CLAUDE.md). Listed so a stray tool run can never commit one.
+node_modules/
+.cache/
