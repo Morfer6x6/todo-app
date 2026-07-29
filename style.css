@@ -139,6 +139,46 @@ h1 {
   justify-content: space-between;
   gap: 8px;
   margin-bottom: 1rem;
+  /* Four controls no longer fit on a narrow screen; let them drop to a second
+     line instead of pushing the page into horizontal scroll. */
+  flex-wrap: wrap;
+}
+
+/* Bulk delete. Shares the filter buttons' shape but reads as an action, not a
+   filter — hence the warning colour borrowed from the per-row Remove button. */
+.clear-btn {
+  padding: 5px 12px;
+  font-size: 0.9rem;
+  border: 1px solid #ccc;
+  border-radius: 6px;
+  background: #fff;
+  color: #c0392b;
+  cursor: pointer;
+  /* Wide enough for "Clear completed (99)". The confirming label is much
+     shorter, and without a floor the button would shrink on click — enough to
+     un-wrap the whole row, so the layout jumped every time you armed it. */
+  min-width: 170px;
+}
+
+.clear-btn:not(:disabled):hover {
+  background: #fdecea;
+  border-color: #c0392b;
+}
+
+/* Dimmed and inert when there is nothing to clear. Matches .seg-btn:disabled so
+   the two disabled controls in this row look the same. */
+.clear-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+/* Armed: one more click deletes. Filled rather than outlined, so the change of
+   state is obvious at a glance and not just a wording difference. */
+.clear-btn.confirming {
+  background: #c0392b;
+  border-color: #c0392b;
+  color: #fff;
+  font-weight: 600;
 }
 
 .filter-btn {
@@ -486,6 +526,23 @@ body.dark li.habit input.edit-input {
 
 body.dark p.empty-msg {
   color: #999;
+}
+
+body.dark .clear-btn {
+  background: #2a2a2f;
+  border-color: #444;
+  color: #ff7b6b;
+}
+
+body.dark .clear-btn:not(:disabled):hover {
+  background: #3a2a2a;
+  border-color: #ff7b6b;
+}
+
+body.dark .clear-btn.confirming {
+  background: #c0392b;
+  border-color: #c0392b;
+  color: #fff;
 }
 
 body.dark .filter-btn {

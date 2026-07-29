@@ -129,6 +129,7 @@ const addBtn = document.getElementById('add-btn');
 const themeToggleEl = document.getElementById('theme-toggle');
 const filterBtns = document.querySelectorAll('[data-filter]');
 const sortToggleEl = document.getElementById('sort-toggle');
+const clearBtnEl = document.getElementById('clear-completed');
 const fxLayerEl = document.getElementById('fx-layer');
 const fxToggleEl = document.getElementById('fx-toggle');
 const fxPanelEl = document.getElementById('fx-panel');
@@ -216,6 +217,61 @@ function toggleFxPanel() {
   fxPanelEl.toggleAttribute('hidden', !open);
   fxToggleEl.setAttribute('aria-expanded', String(open));
   fxToggleEl.classList.toggle('active', open);
+}
+
+// How long the Clear button waits for the confirming second click before it
+// gives up and returns to its normal label.
+const CLEAR_CONFIRM_MS = 3000;
+
+// Pending timer that reverts the Clear button out of its confirming state.
+let clearConfirmTimer = null;
+
+// Returns how many habits are currently marked done.
+function countCompleted() {
+  return habits.filter(h => h.done).length;
+}
+
+// Takes the Clear button out of its confirming state and cancels the timer that
+// would have done so on its own.
+function resetClearConfirm() {
+  if (clearConfirmTimer) clearTimeout(clearConfirmTimer);
+  clearConfirmTimer = null;
+  clearBtnEl.classList.remove('confirming');
+}
+
+// Refreshes the Clear button's label, count and enabled state, and drops any
+// half-finished confirmation. Called from render() before its empty-list early
+// return, so the button is still updated when the last habit disappears.
+function updateClearButton() {
+  const done = countCompleted();
+  resetClearConfirm();
+  clearBtnEl.textContent = 'Clear completed (' + done + ')';
+  clearBtnEl.disabled = done === 0;
+}
+
+// Removes every completed habit, but only on a second click: the first click
+// arms the button and it disarms itself after CLEAR_CONFIRM_MS. Deleting a
+// dozen rows at once has no undo, so it should not be one stray click away.
+function clearCompleted() {
+  if (countCompleted() === 0) return;
+
+  if (!clearBtnEl.classList.contains('confirming')) {
+    clearBtnEl.classList.add('confirming');
+    clearBtnEl.textContent = 'Sure? (' + countCompleted() + ')';
+    clearConfirmTimer = setTimeout(() => {
+      resetClearConfirm();
+      updateClearButton();
+    }, CLEAR_CONFIRM_MS);
+    return;
+  }
+
+  // Cancel any celebration still running for these habits before they go, or
+  // their timers would fire against rows that no longer exist.
+  habits.filter(h => h.done).forEach(h => clearGrace(h.id));
+  habits = habits.filter(h => !h.done);
+  saveHabits(habits);
+  resetClearConfirm();
+  render();
 }
 
 // Returns true if the given habit should be shown under the current filter.
@@ -467,6 +523,10 @@ function celebrate(habit, checkboxEl) {
 function render() {
   listEl.innerHTML = '';
 
+  // Before the early return below, so clearing the last habit still disables
+  // the button rather than leaving it stuck on its previous count.
+  updateClearButton();
+
   if (habits.length === 0) {
     const msg = document.createElement('p');
     msg.className = 'empty-msg';
@@ -610,6 +670,7 @@ filterBtns.forEach(btn => {
   btn.addEventListener('click', () => setFilter(btn.dataset.filter));
 });
 sortToggleEl.addEventListener('click', toggleSort);
+clearBtnEl.addEventListener('click', clearCompleted);
 fxToggleEl.addEventListener('click', toggleFxPanel);
 // 'input' rather than 'change' so the readouts track the slider as it is dragged.
 [fxEnabledEl, fxSoundEl, fxDurationEl, fxPiecesEl].forEach(el => {

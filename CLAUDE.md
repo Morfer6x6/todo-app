@@ -20,6 +20,8 @@
 - `--count` also drives the fan angle (`360deg / var(--count)`) — a fixed per-piece angle would gap or overlap once the count changes
 - Confetti and applause gate independently: `fxSettings.enabled` controls only the visual, `fxSettings.sound` only the audio, and `prefers-reduced-motion` suppresses only the visual
 - Applause lasts exactly `fxSettings.burstMs` and is scheduled up front on the audio clock; every clap reads the one shared noise buffer at a random offset, never its own
+- Irreversible bulk actions confirm in place — the button arms on the first click and acts on the second, reverting itself after a timeout. No `confirm()`: a native dialog blocks the Chrome extension, so it cannot be verified in the browser
+- Anything selected by `[data-filter]` is treated as a filter button (`app.js`) — give non-filter controls in that row their own `id` instead
 
 ## Do not
 - Add npm packages or a `node_modules` folder
